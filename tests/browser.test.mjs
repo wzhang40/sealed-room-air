@@ -91,7 +91,8 @@ for (const engine of ENGINES) {
       assert.ok(s.overflow <= 0, `page is ${s.overflow}px too wide for a phone`);
       const { problems, requests } = await finish();
       assert.deepEqual(problems, []);
-      assert.deepEqual(requests, [FILE_URL]);
+      // Firefox reports no request event for a file:// page, so check only that nothing else was asked for.
+      assert.deepEqual(requests.filter((u) => u !== FILE_URL), []);
     });
 
     test("over http, the server sees only the page itself", async () => {

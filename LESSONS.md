@@ -12,3 +12,4 @@ What this project taught, especially surprises and mistakes. Mark a lesson **(ge
 
 - **Some editors write `×` in a file as the character itself.** The page then had non-ASCII characters without anyone typing them; page-check's ASCII note caught it, and a short script turned them back into `\u` escapes and HTML entities.
 - **Only Chromium was available on the build computer** (the Playwright download hosts were blocked), so Firefox and WebKit run only on GitHub's computers.
+- **Firefox sends no Playwright `request` event for a `file://` page,** while Chromium and WebKit do. A test that expects exactly one request (the page) should instead check that nothing else was requested, and count requests on an http server.
