@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dCfzxoxs/uxZLYRM+EPakEMOMtksnCSoyFPGY0J4ZBo='; style-src 'sha256-AeNHOYUmiOHvLFZ5BLcpAheaAVP81Kxvhfawj13gKgA='; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sealed Room Air Time</title>
+<style>
+body { max-width: 44rem; margin: 0 auto; padding: 1rem; font: 1rem/1.45 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+h1 { font-size: 1.3rem; margin: 0; }
+header { position: sticky; top: 0; z-index: 1; background: Canvas; padding: 0.25rem 0; margin-bottom: 0.5rem; border-bottom: 1px solid GrayText; }
+h2 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
+fieldset { border: 1px solid GrayText; border-radius: 0.4rem; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem 0.75rem; }
+legend { padding: 0 0.3rem; font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem 1rem; }
+label { display: flex; flex-direction: column; font-size: 0.85rem; color: GrayText; }
+input, select { font: inherit; font-size: 1rem; color: CanvasText; background: Canvas; border: 1px solid GrayText; border-radius: 0.3rem; padding: 0.25rem 0.4rem; }
+input[aria-invalid="true"] { border-color: #c00; outline: 2px solid #c00; }
+#result { font-size: 1.2rem; font-weight: 700; margin: 0.25rem 0; }
+#message { color: #c00; margin: 0; }
+#message:empty { display: none; }
+@media (prefers-color-scheme: dark) { #message { color: #ff7a7a; } input[aria-invalid="true"] { border-color: #ff7a7a; outline-color: #ff7a7a; } }
+.stale { opacity: 0.4; }
+ol { padding-left: 1.5rem; }
+li { margin-bottom: 0.6rem; }
+.math { display: block; font-family: ui-monospace, monospace; font-size: 0.9rem; overflow-wrap: anywhere; }
+table { border-collapse: collapse; font-size: 0.85rem; }
+td, th { border: 1px solid GrayText; padding: 0.2rem 0.4rem; text-align: left; vertical-align: top; }
+small, .note { color: GrayText; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<header>
+<h1>How long does the air last in a sealed room?</h1>
+<p id="result" aria-live="polite"></p>
+<p id="message" role="alert"></p>
+</header>
+
+<fieldset>
+<legend>Room and people</legend>
+<div class="grid">
+<label>Length unit<select id="unit"><option value="m">metres</option><option value="ft">feet</option></select></label>
+<label><span>Length <span class="u">(m)</span></span><input id="length" type="number" inputmode="decimal" step="any" value="4"></label>
+<label><span>Width <span class="u">(m)</span></span><input id="width" type="number" inputmode="decimal" step="any" value="3"></label>
+<label><span>Height <span class="u">(m)</span></span><input id="height" type="number" inputmode="decimal" step="any" value="2.5"></label>
+<label>Furniture and objects (% of room)<input id="furniture" type="number" inputmode="decimal" step="any" value="0"></label>
+<label>Number of people<input id="people" type="number" inputmode="numeric" step="1" value="2"></label>
+<label>Body mass per person (kg)<input id="mass" type="number" inputmode="decimal" step="any" value="70"></label>
+<label>Activity (MET: 1 sitting quietly, 2 light, 4 moderate)<input id="met" type="number" inputmode="decimal" step="any" value="1"></label>
+</div>
+</fieldset>
+
+<fieldset>
+<legend>Assumptions (change them if you know better)</legend>
+<div class="grid">
+<label>Air temperature (&deg;C)<input id="temp" type="number" inputmode="decimal" step="any" value="20"></label>
+<label>Air pressure (kPa; 101.325 at sea level)<input id="pressure" type="number" inputmode="decimal" step="any" value="101.325"></label>
+<label>Oxygen at start (%)<input id="o2start" type="number" inputmode="decimal" step="any" value="20.95"></label>
+<label>Carbon dioxide at start (%)<input id="co2start" type="number" inputmode="decimal" step="any" value="0.04"></label>
+<label>CO&#8322; made per O&#8322; used (respiratory quotient)<input id="rq" type="number" inputmode="decimal" step="any" value="0.8"></label>
+<label>Danger limit: oxygen below (%)<input id="o2limit" type="number" inputmode="decimal" step="any" value="16"></label>
+<label>Danger limit: carbon dioxide above (%)<input id="co2limit" type="number" inputmode="decimal" step="any" value="4"></label>
+</div>
+</fieldset>
+
+<section id="output">
+<p class="note">For a perfectly sealed room with no fresh air, no CO&#8322; removal, and everyone breathing steadily. Real rooms leak, so they usually last longer; panic and effort use air faster. The limits are where symptoms become dangerous, not where death is certain. Not for planning anything where lives depend on it.</p>
+<h2>Every step</h2>
+<ol id="steps"></ol>
+</section>
+
+<details>
+<summary>What the limits mean</summary>
+<table>
+<tr><th>Carbon dioxide</th><th>Effect (NIOSH)</th></tr>
+<tr><td>3%</td><td>Submarine crews only slightly affected with normal oxygen</td></tr>
+<tr><td>4%</td><td>Immediately dangerous to life or health (IDLH)</td></tr>
+<tr><td>5%</td><td>Signs of intoxication after 30 minutes</td></tr>
+<tr><td>7-10%</td><td>Unconsciousness within a few minutes</td></tr>
+</table>
+<p></p>
+<table>
+<tr><th>Oxygen</th><th>Effect (US Chemical Safety Board, from the Compressed Gas Association)</th></tr>
+<tr><td>19.5%</td><td>Legal minimum for work (OSHA)</td></tr>
+<tr><td>16%</td><td>Faster pulse and breathing, impaired thinking and coordination</td></tr>
+<tr><td>14%</td><td>Abnormal fatigue, poor judgement</td></tr>
+<tr><td>12.5%</td><td>Very poor judgement, nausea, possible heart damage</td></tr>
+<tr><td>under 10%</td><td>Loss of consciousness, convulsions, death</td></tr>
+</table>
+<p class="note">These are sea-level percentages. What the body feels is the gas's share of the pressure, so the page scales the limits for other air pressures (step 6).</p>
+</details>
+
+<details>
+<summary>Sources</summary>
+<ul>
+<li><a href="https://www.cdc.gov/niosh/idlh/124389.html">NIOSH: Carbon dioxide IDLH</a></li>
+<li><a href="https://www.csb.gov/assets/1/20/sb-nitrogen-6-11-03.pdf">US Chemical Safety Board: Hazards of Nitrogen Asphyxiation (2003)</a></li>
+<li><a href="https://www.osha.gov/etools/shipyard/ship-repair/confined-spaces/oxygen-deficient">OSHA: Oxygen-deficient atmospheres</a></li>
+<li><a href="https://pubmed.ncbi.nlm.nih.gov/2204507/">Jett&eacute; et al. (1990), Metabolic equivalents: 1 MET = 3.5 mL O&#8322; per kg per minute</a></li>
+<li><a href="https://www.fema.gov/faq/how-long-remain-shelter-place-room">FEMA: 10 square feet per person gives about 5 hours of air</a></li>
+</ul>
+<p class="note">MIT Licence. Nothing is sent or saved: the page works offline.</p>
+</details>
+
+<script>
+'use strict';
+// Sealed Room Air Time: how long until the air in a sealed room reaches a danger limit.
+// MIT Licence, copyright wzhang40. TUTORIAL.md explains every part.
+
+// Physical constants.
+const R = 8.314462618;            // gas constant, J per mol per K (exact in SI since 2019)
+const MOLAR_VOLUME = 22.414;      // litres per mol of gas at 0 degrees C and 101.325 kPa ("STPD")
+const SEA_LEVEL_KPA = 101.325;    // standard sea-level air pressure
+const ML_O2_PER_MET = 3.5;        // 1 MET = 3.5 mL oxygen per kg of body mass per minute
+const BODY_DENSITY = 1000;        // kg per cubic metre: a body is about as dense as water
+const FOOT = 0.3048;              // metres per foot
+
+// Every input: its allowed range. The README and the tests read these lines.
+const LIMITS = {
+  length:    [0.1, 1000],   // metres (feet are converted before checking)
+  width:     [0.1, 1000],
+  height:    [0.1, 1000],
+  furniture: [0, 90],       // percent of the room
+  people:    [1, 100000],   // whole people
+  mass:      [1, 300],      // kg
+  met:       [0.5, 20],
+  temp:      [-40, 60],     // degrees C
+  pressure:  [30, 110],     // kPa
+  o2start:   [1, 100],      // percent
+  co2start:  [0, 20],
+  rq:        [0.7, 1.0],
+  o2limit:   [1, 100],
+  co2limit:  [0.01, 100],
+};
+// Names for messages. Lengths get their unit added when the message is made.
+const NAMES = {
+  length: 'Length', width: 'Width', height: 'Height', furniture: 'Furniture (%)', people: 'Number of people',
+  mass: 'Body mass (kg)', met: 'Activity (MET)', temp: 'Temperature (\u00b0C)', pressure: 'Pressure (kPa)',
+  o2start: 'Oxygen at start (%)', co2start: 'Carbon dioxide at start (%)', rq: 'Respiratory quotient',
+  o2limit: 'Oxygen limit (%)', co2limit: 'Carbon dioxide limit (%)',
+};
+
+// The whole calculation. Takes numbers in metres, kg, degrees C, kPa and percent, and returns every
+// intermediate value, so the steps shown and the tests use exactly the same numbers.
+// The model: air is an ideal gas; each minute the people take out a fixed amount of oxygen and put
+// back RQ times as much carbon dioxide, so the total amount of gas shrinks slightly when RQ < 1.
+function calculate(v) {
+  const c = { v };
+  c.roomVolume = v.length * v.width * v.height;                          // m3
+  c.furnitureVolume = c.roomVolume * v.furniture / 100;                  // m3
+  c.bodyVolume = v.people * v.mass / BODY_DENSITY;                       // m3
+  c.airVolume = c.roomVolume - c.furnitureVolume - c.bodyVolume;         // m3
+  if (!(c.airVolume > 0)) return { error: 'The furniture and the people fill the whole room.' };
+  c.kelvin = v.temp + 273.15;
+  c.molesAir = (v.pressure * 1000) * c.airVolume / (R * c.kelvin);       // n = PV / RT, with P in Pa
+  c.o2PerPerson = ML_O2_PER_MET * v.mass * v.met;                        // mL per minute
+  c.o2Rate = v.people * c.o2PerPerson / 1000 / MOLAR_VOLUME;             // mol per minute, everyone
+  c.co2Rate = v.rq * c.o2Rate;                                           // mol per minute
+  // The body responds to each gas's share of the pressure, so a sea-level limit of 16% oxygen is
+  // 16% x 101.325 / P at pressure P.
+  c.scale = SEA_LEVEL_KPA / v.pressure;
+  c.o2Limit = v.o2limit / 100 * c.scale;                                 // fraction
+  c.co2Limit = v.co2limit / 100 * c.scale;
+  const o2 = v.o2start / 100, co2 = v.co2start / 100, shrink = 1 - v.rq;
+  if (o2 + co2 > 1) return { error: 'Oxygen and carbon dioxide at start add up to more than 100%.' };
+  // After using x (as a fraction of the starting moles of air) of oxygen:
+  //   oxygen fraction  = (o2 - x) / (1 - shrink x)
+  //   CO2 fraction     = (co2 + rq x) / (1 - shrink x)
+  // Setting each equal to its limit and solving for x gives these:
+  c.o2Used = o2 > c.o2Limit ? (o2 - c.o2Limit) / (1 - c.o2Limit * shrink) : 0;
+  c.co2Used = co2 < c.co2Limit ? (c.co2Limit - co2) / (v.rq + c.co2Limit * shrink) : 0;
+  c.o2Minutes = c.o2Used * c.molesAir / c.o2Rate;
+  c.co2Minutes = c.co2Used * c.molesAir / c.o2Rate;   // x is measured in oxygen used, so divide by the oxygen rate
+  c.minutes = Math.min(c.o2Minutes, c.co2Minutes);
+  c.first = c.co2Minutes <= c.o2Minutes ? 'carbon dioxide' : 'oxygen';
+  // Check: the air at that moment.
+  const x = c.minutes * c.o2Rate / c.molesAir;
+  c.o2End = (o2 - x) / (1 - shrink * x);
+  c.co2End = (co2 + v.rq * x) / (1 - shrink * x);
+  return c;
+}
+
+// Numbers with 4 significant figures, without exponents for ordinary sizes.
+function f(x, digits = 4) {
+  if (x === 0) return '0';
+  const a = Math.abs(x);
+  if (a >= 1e-4 && a < 1e12) return String(Number(x.toPrecision(digits)));
+  return x.toExponential(digits - 1);
+}
+const pct = (fraction) => f(fraction * 100) + '%';
+
+function duration(minutes) {
+  if (minutes < 1) return f(minutes * 60, 3) + ' seconds';
+  const whole = Math.round(minutes), h = Math.floor(whole / 60), m = whole % 60;
+  const hm = h > 0 ? `${h} h ${m} min` : `${m} min`;
+  return minutes >= 2880 ? `${hm} (${f(minutes / 1440, 3)} days)` : hm;
+}
+
+// The steps, as [what, the calculation with numbers]. Every number comes from calculate().
+function steps(c, unit) {
+  const v = c.v;
+  const k = unit === 'ft' ? 1 / FOOT : 1;   // shows lengths in the unit typed
+  const sub2 = '\u2082';
+  const list = [
+    ['Room volume = length \u00d7 width \u00d7 height',
+      unit === 'ft'
+        ? `${f(v.length * k)} ft \u00d7 ${f(v.width * k)} ft \u00d7 ${f(v.height * k)} ft = ${f(c.roomVolume * k ** 3)} ft\u00b3 = ${f(c.roomVolume)} m\u00b3`
+        : `${f(v.length)} \u00d7 ${f(v.width)} \u00d7 ${f(v.height)} = ${f(c.roomVolume)} m\u00b3`],
+    ['Space taken by furniture and people (a body is about as dense as water, 1000 kg per m\u00b3)',
+      `${f(c.roomVolume)} \u00d7 ${f(v.furniture)}% + ${v.people} \u00d7 ${f(v.mass)} kg \u00f7 1000 = ${f(c.furnitureVolume)} + ${f(c.bodyVolume)} m\u00b3`],
+    ['Air volume = room \u2212 furniture \u2212 people',
+      `${f(c.roomVolume)} \u2212 ${f(c.furnitureVolume)} \u2212 ${f(c.bodyVolume)} = ${f(c.airVolume)} m\u00b3`],
+    ['Amount of air, from the gas law n = PV \u00f7 RT (P in pascals, T in kelvin, R = 8.314)',
+      `${f(v.pressure * 1000, 7)} \u00d7 ${f(c.airVolume)} \u00f7 (8.314 \u00d7 ${f(c.kelvin, 6)}) = ${f(c.molesAir)} mol`],
+    [`Oxygen used: 3.5 mL per kg per minute for each MET, then \u00f7 22.414 L per mol`,
+      `3.5 \u00d7 ${f(v.mass)} \u00d7 ${f(v.met)} = ${f(c.o2PerPerson)} mL/min each; \u00d7 ${v.people} people \u00f7 1000 \u00f7 22.414 = ${f(c.o2Rate)} mol/min. CO${sub2} made = ${f(v.rq)} \u00d7 that = ${f(c.co2Rate)} mol/min`],
+    ['Limits scaled to this air pressure (limit \u00d7 101.325 \u00f7 pressure)',
+      `O${sub2}: ${f(v.o2limit)}% \u00d7 ${f(c.scale)} = ${pct(c.o2Limit)}; CO${sub2}: ${f(v.co2limit)}% \u00d7 ${f(c.scale)} = ${pct(c.co2Limit)}`],
+    [`Oxygen reaches its limit (x = share of the air used as oxygen; the gas shrinks by 1 \u2212 RQ = ${f(1 - v.rq)} of x)`,
+      c.o2Used > 0
+        ? `x = (${pct(v.o2start / 100)} \u2212 ${pct(c.o2Limit)}) \u00f7 (1 \u2212 ${pct(c.o2Limit)} \u00d7 ${f(1 - v.rq)}) = ${f(c.o2Used)}; time = ${f(c.o2Used)} \u00d7 ${f(c.molesAir)} \u00f7 ${f(c.o2Rate)} = ${f(c.o2Minutes)} min`
+        : `The oxygen is already at or below the limit: 0 min`],
+    ['Carbon dioxide reaches its limit',
+      c.co2Used > 0
+        ? `x = (${pct(c.co2Limit)} \u2212 ${pct(v.co2start / 100)}) \u00f7 (${f(v.rq)} + ${pct(c.co2Limit)} \u00d7 ${f(1 - v.rq)}) = ${f(c.co2Used)}; time = ${f(c.co2Used)} \u00d7 ${f(c.molesAir)} \u00f7 ${f(c.o2Rate)} = ${f(c.co2Minutes)} min`
+        : `The carbon dioxide is already at or above the limit: 0 min`],
+    ['The shorter time wins',
+      `min(${f(c.o2Minutes)}, ${f(c.co2Minutes)}) = ${f(c.minutes)} min: ${c.first} reaches its limit first`],
+    ['Check: the air at that moment',
+      `O${sub2} ${pct(c.o2End)}, CO${sub2} ${pct(c.co2End)}`],
+  ];
+  return list;
+}
+
+// ---- The page ----
+const ids = Object.keys(LIMITS);
+const fields = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
+const unitBox = document.getElementById('unit');
+const message = document.getElementById('message');
+const output = document.getElementById('output');
+const resultLine = document.getElementById('result');
+const stepList = document.getElementById('steps');
+const LENGTHS = ['length', 'width', 'height'];
+
+// Reads and checks every input. Returns the values, or null after marking what is wrong.
+function readInputs() {
+  const v = {};
+  const problems = [];
+  const toMetres = unitBox.value === 'ft' ? FOOT : 1;
+  for (const id of ids) {
+    const box = fields[id];
+    let x = box.value.trim() === '' ? NaN : Number(box.value);
+    if (LENGTHS.includes(id)) x *= toMetres;
+    const [low, high] = LIMITS[id];
+    let ok = Number.isFinite(x) && x >= low && x <= high;
+    if (id === 'people' && !Number.isInteger(x)) ok = false;
+    box.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    if (!ok) {
+      const k = LENGTHS.includes(id) ? 1 / toMetres : 1;
+      const unit = LENGTHS.includes(id) ? ' ' + unitBox.value : '';
+      problems.push(`${NAMES[id]} must be ${id === 'people' ? 'a whole number ' : ''}from ${f(low * k)} to ${f(high * k)}${unit}.`);
+    }
+    v[id] = x;
+  }
+  if (problems.length) { message.textContent = problems.join(' '); return null; }
+  return v;
+}
+
+// Recalculates and redraws. On bad input it keeps the last good result, greyed out.
+function update() {
+  for (const span of document.querySelectorAll('.u')) span.textContent = `(${unitBox.value})`;
+  const v = readInputs();
+  const c = v && calculate(v);
+  if (!c || c.error) {
+    if (c) message.textContent = c.error;
+    output.classList.add('stale');
+    resultLine.classList.add('stale');
+    return;
+  }
+  message.textContent = '';
+  output.classList.remove('stale');
+  resultLine.classList.remove('stale');
+  resultLine.textContent = `About ${duration(c.minutes)} until ${c.first} reaches its danger limit.`;
+  const items = steps(c, unitBox.value).map(([what, math]) => {
+    const li = document.createElement('li');
+    const line = document.createElement('span');
+    line.className = 'math';
+    line.textContent = math;
+    li.append(what + ':', line);
+    return li;
+  });
+  stepList.replaceChildren(...items);
+}
+
+// Changing the unit converts the three lengths, so the room stays the same size.
+let lastUnit = unitBox.value;
+unitBox.addEventListener('change', () => {
+  const factor = lastUnit === 'm' && unitBox.value === 'ft' ? 1 / FOOT : lastUnit === 'ft' && unitBox.value === 'm' ? FOOT : 1;
+  lastUnit = unitBox.value;
+  for (const id of LENGTHS) {
+    const x = Number(fields[id].value);
+    if (fields[id].value.trim() !== '' && Number.isFinite(x)) fields[id].value = String(Number((x * factor).toPrecision(6)));
+  }
+  update();
+});
+for (const id of ids) fields[id].addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

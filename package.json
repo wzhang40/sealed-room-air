@@ -1,0 +1,14 @@
+{
+  "name": "sealed-room",
+  "version": "0.1.0",
+  "private": true,
+  "description": "How long the air lasts in a sealed room, with every step shown, in one self-contained HTML file.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/page.test.mjs tests/calc.test.mjs",
+    "test:browser": "node --test --test-timeout=300000 tests/browser.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
